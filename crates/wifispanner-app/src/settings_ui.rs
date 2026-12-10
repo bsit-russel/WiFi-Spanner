@@ -95,7 +95,7 @@ fn general(ui: &mut egui::Ui, s: &mut Settings, launcher: &mut LauncherView) {
     });
     ui.add_space(14.0);
     ui.label(crate::theme::medium("Design"));
-    ui.weak("The same layouts in two looks, to compare: Material Design or IBM Carbon.");
+    ui.weak("The same layouts in three looks: Material Design, IBM Carbon, or Byte Size IT's own retro look.");
     crate::theme::dropdown(
         egui::ComboBox::from_id_salt("design").selected_text(s.design.name()).width(220.0).show_ui(ui, |ui| {
             for skin in crate::theme::Skin::ALL {

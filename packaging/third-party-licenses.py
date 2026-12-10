@@ -73,6 +73,13 @@ out += bundled(
     "on a transparent background; the original SVG files are kept unmodified alongside them.",
     "Carbon-Icons-Apache-2.0.txt")
 out += bundled(
+    "Poppins, Unbounded and Pixelify Sans (crates/wifispanner-app/assets/brand-fonts: Poppins Regular,\n"
+    "  Unbounded SemiBold, Pixelify Sans Medium)",
+    "The fonts of the Byte Size IT design: Poppins (https://github.com/itfoundry/Poppins), Unbounded\n"
+    "(https://github.com/googlefonts/unbounded) and Pixelify Sans (https://github.com/eifetx/Pixelify-Sans).\n"
+    "The files are used unmodified, under the SIL Open Font License 1.1, whose text follows.",
+    "Brand-Fonts-OFL-1.1.txt")
+out += bundled(
     "Ocrs text-reading models (crates/wifispanner-app/assets/ocr: text-detection.rten, text-recognition.rten)",
     "Ocrs models (https://github.com/robertknight/ocrs-models), trained on the HierText dataset by Google\n"
     "Research. Licensed under CC BY-SA 4.0. The two model files are used unmodified (only renamed); the\n"

@@ -947,10 +947,10 @@ impl FloorTab {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(r.surface_container_high)
-                    .stroke(Stroke::new(1.0, r.outline_variant))
+                    .stroke(theme::panel_stroke(ctx))
                     .corner_radius(theme::radius(ctx, theme::Shape::Panel, 0.0))
                     .inner_margin(14)
-                    .shadow(theme::shadow(r.shadow, 16, 0.18))
+                    .shadow(theme::panel_shadow(ctx, 16, 0.18))
                     .show(ui, |ui| {
                         ui.set_width(210.0);
                         ui.label(theme::heading(ui, "Floors"));
@@ -1894,10 +1894,10 @@ impl FloorTab {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(r.surface_container_high)
-                    .stroke(Stroke::new(1.0, r.outline_variant))
+                    .stroke(theme::panel_stroke(ctx))
                     .corner_radius(theme::radius(ctx, theme::Shape::Panel, 0.0))
                     .inner_margin(10)
-                    .shadow(theme::shadow(r.shadow, 16, 0.18))
+                    .shadow(theme::panel_shadow(ctx, 16, 0.18))
                     .show(ui, |ui| {
                         // Narrow, and no taller than 1.5 times the width: past that the menu scrolls.
                         let width = panel_width(ctx);
@@ -3135,10 +3135,10 @@ impl FloorTab {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(r.surface_container_high)
-                    .stroke(Stroke::new(1.0, r.outline_variant))
+                    .stroke(theme::panel_stroke(ctx))
                     .corner_radius(theme::radius(ctx, theme::Shape::Panel, 0.0))
                     .inner_margin(14)
-                    .shadow(theme::shadow(r.shadow, 16, 0.18))
+                    .shadow(theme::panel_shadow(ctx, 16, 0.18))
                     .show(ui, |ui| {
                         ui.set_width(300.0);
                         ui.horizontal_wrapped(|ui| {

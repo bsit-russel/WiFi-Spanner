@@ -56,7 +56,7 @@ pub struct Settings {
     pub theme_mode: ThemeMode,
     /// Row height, text size and spacing of lists and tables.
     pub density: Density,
-    /// The design the app wears: Material or Carbon.
+    /// The design the app wears: Material, Carbon or Byte Size IT.
     pub design: Skin,
     /// Look for a newer release on GitHub when the app starts.
     pub check_updates: bool,

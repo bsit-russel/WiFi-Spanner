@@ -36,7 +36,10 @@ use wifispanner_scan::iw::WifiCard;
 use wifispanner_scan::{ScanResult, Scanner, default_scanner, list_cards};
 
 const LOGO_PNG: &[u8] = include_bytes!("../../../assets/logo.png");
-const BYTE_SIZE_PNG: &[u8] = include_bytes!("../../../assets/byte-size-it.png");
+/// The Byte Size IT tree mark from the retro logo pack, in its three colourways.
+const BYTE_SIZE_ON_DARK_PNG: &[u8] = include_bytes!("../../../assets/brand/bsit-mark-colour-on-dark-512px.png");
+const BYTE_SIZE_ON_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/brand/bsit-mark-colour-on-light-512px.png");
+const BYTE_SIZE_WHITE_PNG: &[u8] = include_bytes!("../../../assets/brand/bsit-mark-white-512px.png");
 const BYTE_SIZE_NAME: &str = "Byte Size IT";
 const BYTE_SIZE_URL: &str = "https://byte-size.co.za";
 const BYTE_SIZE_SITE: &str = "byte-size.co.za";
@@ -263,7 +266,7 @@ struct App {
     toast: Option<(String, std::time::Instant)>,
     settings_section: settings_ui::Section,
     logo: Option<egui::TextureHandle>,
-    byte_size_logo: Option<egui::TextureHandle>,
+    byte_size_logo: Option<ByteSizeLogo>,
     /// Set while the splash is showing.
     splash_since: Option<std::time::Instant>,
     scanner_ready: bool,
@@ -315,7 +318,7 @@ impl App {
             pen_pos: egui::Pos2::ZERO,
             toast: None,
             settings_section: settings_ui::Section::default(),
-            byte_size_logo: byte_size_texture(&ctx_for_logo),
+            byte_size_logo: ByteSizeLogo::load(&ctx_for_logo),
             logo: logo_texture(&ctx_for_logo),
             splash_since: Some(std::time::Instant::now()),
             scanner_ready: false,
@@ -880,7 +883,9 @@ impl App {
                 ui.weak(format!("by {BYTE_SIZE_NAME}"));
                 ui.hyperlink_to(BYTE_SIZE_SITE, BYTE_SIZE_URL);
                 if let Some(logo) = &self.byte_size_logo {
-                    ui.add(egui::Image::new(logo).fit_to_exact_size(egui::Vec2::splat(40.0)));
+                    // Teal tree on light, cyan tree on dark.
+                    let mark = if ui.ctx().theme() == egui::Theme::Dark { &logo.on_dark } else { &logo.on_light };
+                    ui.add(egui::Image::new(mark).fit_to_exact_size(egui::Vec2::splat(48.0)));
                 }
                 ui.add_space(8.0);
                 ui.label("Copyright (C) 2026 Byte Size IT");
@@ -1216,7 +1221,7 @@ fn hamburger_button(ui: &mut egui::Ui, bar_h: f32) -> egui::Response {
         let opacity = if resp.is_pointer_button_down_on() { 0.12 } else { 0.08 };
         // A soft circle in Material, a square in Carbon.
         let shade = roles.on_surface.gamma_multiply(opacity);
-        if theme::skin(ui.ctx()) == theme::Skin::Carbon {
+        if theme::skin(ui.ctx()).square() {
             painter.rect_filled(rect, 0.0, shade);
         } else {
             painter.circle_filled(rect.center(), rect.width() / 2.0, shade);
@@ -1247,10 +1252,29 @@ fn support_details() -> String {
     format!("WiFi Spanner {} on {system} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH)
 }
 
-fn byte_size_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let img = image::load_from_memory(BYTE_SIZE_PNG).ok()?.to_rgba8();
-    let size = [img.width() as usize, img.height() as usize];
-    Some(ctx.load_texture("byte_size_logo", egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR))
+/// The Byte Size IT mark in each colourway the app shows it in.
+struct ByteSizeLogo {
+    /// Cyan tree, for dark backgrounds.
+    on_dark: egui::TextureHandle,
+    /// Teal tree, for light backgrounds.
+    on_light: egui::TextureHandle,
+    /// One colour, for the coloured splash of the Material and Carbon looks.
+    white: egui::TextureHandle,
+}
+
+impl ByteSizeLogo {
+    fn load(ctx: &egui::Context) -> Option<Self> {
+        let texture = |name: &str, bytes: &[u8]| -> Option<egui::TextureHandle> {
+            let img = image::load_from_memory(bytes).ok()?.resize(256, 256, image::imageops::FilterType::Lanczos3).to_rgba8();
+            let size = [img.width() as usize, img.height() as usize];
+            Some(ctx.load_texture(name, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR))
+        };
+        Some(ByteSizeLogo {
+            on_dark: texture("byte_size_on_dark", BYTE_SIZE_ON_DARK_PNG)?,
+            on_light: texture("byte_size_on_light", BYTE_SIZE_ON_LIGHT_PNG)?,
+            white: texture("byte_size_white", BYTE_SIZE_WHITE_PNG)?,
+        })
+    }
 }
 
 fn window_icon() -> egui::IconData {
@@ -1263,7 +1287,11 @@ fn window_icon() -> egui::IconData {
     }
 }
 
-fn draw_splash(ui: &mut egui::Ui, logo: Option<&egui::TextureHandle>, byte_size: Option<&egui::TextureHandle>) {
+fn draw_splash(ui: &mut egui::Ui, logo: Option<&egui::TextureHandle>, byte_size: Option<&ByteSizeLogo>) {
+    if theme::skin(ui.ctx()) == theme::Skin::ByteSize {
+        draw_brand_splash(ui, logo, byte_size);
+        return;
+    }
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
         let window = ui.max_rect();
         let rect = egui::Rect::from_center_size(
@@ -1308,7 +1336,7 @@ fn draw_splash(ui: &mut egui::Ui, logo: Option<&egui::TextureHandle>, byte_size:
         painter.text(c + egui::vec2(0.0, 145.0), egui::Align2::CENTER_CENTER, BYTE_SIZE_SITE, egui::FontId::proportional(12.0), egui::Color32::from_white_alpha(170));
         if let Some(byte_size) = byte_size {
             let r = egui::Rect::from_center_size(c + egui::vec2(0.0, 176.0), egui::Vec2::splat(30.0));
-            painter.image(byte_size.id(), r, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+            painter.image(byte_size.white.id(), r, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         }
         painter.text(
             rect.center_bottom() - egui::vec2(0.0, 14.0),
@@ -1316,6 +1344,46 @@ fn draw_splash(ui: &mut egui::Ui, logo: Option<&egui::TextureHandle>, byte_size:
             "Loading...",
             egui::FontId::proportional(12.0),
             egui::Color32::from_white_alpha(190),
+        );
+    });
+}
+
+/// The splash in the Byte Size IT look: a square Midnight window with a 3 px border and an 8 px
+/// teal shadow, the cyan tree, an Unbounded title and a pixel prompt.
+fn draw_brand_splash(ui: &mut egui::Ui, logo: Option<&egui::TextureHandle>, byte_size: Option<&ByteSizeLogo>) {
+    use theme::brand;
+    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+        let window = ui.max_rect();
+        let shadow = 8.0;
+        let rect = egui::Rect::from_center_size(
+            window.center() - egui::Vec2::splat(shadow / 2.0),
+            egui::vec2((SPLASH_SIZE[0] - shadow).min(window.width() - shadow), (SPLASH_SIZE[1] - shadow).min(window.height() - shadow)),
+        );
+        let painter = ui.painter();
+        painter.rect_filled(rect.translate(egui::Vec2::splat(shadow)), 0.0, brand::TEAL);
+        painter.rect(rect, 0.0, brand::MIDNIGHT, egui::Stroke::new(3.0, brand::CYAN), egui::StrokeKind::Inside);
+        let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        let c = rect.center() - egui::vec2(0.0, 25.0);
+        if let Some(logo) = logo {
+            // The app's own logo sits on a white tile, as it is drawn black on white.
+            let r = egui::Rect::from_center_size(c - egui::vec2(0.0, 62.0), egui::Vec2::splat(112.0));
+            painter.image(logo.id(), r, uv, egui::Color32::WHITE);
+        }
+        let font = |style: egui::TextStyle, size: f32| egui::FontId::new(size, style.resolve(ui.style()).family);
+        painter.text(c + egui::vec2(0.0, 50.0), egui::Align2::CENTER_CENTER, "WiFi Spanner", font(egui::TextStyle::Heading, 30.0), egui::Color32::WHITE);
+        painter.text(c + egui::vec2(0.0, 90.0), egui::Align2::CENTER_CENTER, TAGLINE, font(egui::TextStyle::Body, 16.0), brand::MUTED_DARK);
+        if let Some(byte_size) = byte_size {
+            let r = egui::Rect::from_center_size(c + egui::vec2(-58.0, 140.0), egui::Vec2::splat(34.0));
+            painter.image(byte_size.on_dark.id(), r, uv, egui::Color32::WHITE);
+        }
+        painter.text(c + egui::vec2(-34.0, 133.0), egui::Align2::LEFT_CENTER, format!("by {BYTE_SIZE_NAME}"), font(egui::TextStyle::Body, 13.0), egui::Color32::WHITE);
+        painter.text(c + egui::vec2(-34.0, 150.0), egui::Align2::LEFT_CENTER, BYTE_SIZE_SITE, font(egui::TextStyle::Body, 12.0), brand::MUTED_DARK);
+        painter.text(
+            rect.center_bottom() - egui::vec2(0.0, 18.0),
+            egui::Align2::CENTER_CENTER,
+            "> loading...",
+            font(theme::pixel_style(ui.ctx()), 15.0),
+            brand::CYAN,
         );
     });
 }

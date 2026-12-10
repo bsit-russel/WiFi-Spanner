@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Byte Size IT. See the LICENSE and NOTICE files.
 
-//! Two looks for the same layouts: Material Design 3 (colour roles generated from
-//! a seed colour, pills, tonal buttons) and IBM's Carbon (flat, square, IBM Plex).
-//! egui has neither, so this styles egui's own widgets and draws the few
+//! Three looks for the same layouts: Material Design 3 (colour roles generated from
+//! a seed colour, pills, tonal buttons), IBM's Carbon (flat, square, IBM Plex) and
+//! Byte Size IT's own retro look (the brand's five colours, square corners, 2 px
+//! borders, hard offset shadows, Poppins, Unbounded and Pixelify Sans).
+//! egui has none of them, so this styles egui's own widgets and draws the few
 //! components it lacks (tabs, pills, a slider) to match each.
 
 use std::sync::OnceLock;
@@ -26,6 +28,35 @@ const ROBOTO_MEDIUM_FAMILY: &str = "roboto-medium";
 const PLEX_REGULAR_FAMILY: &str = "plex";
 const PLEX_MEDIUM_FAMILY: &str = "plex-medium";
 const PLEX_SEMIBOLD_FAMILY: &str = "plex-semibold";
+/// The Byte Size IT look's fonts: Poppins for body text, Unbounded for headings,
+/// Pixelify Sans for short lower-case pixel labels.
+const POPPINS_FAMILY: &str = "poppins";
+const UNBOUNDED_FAMILY: &str = "unbounded";
+const PIXELIFY_FAMILY: &str = "pixelify";
+
+/// The Byte Size IT palette (BRAND.md section 3): the original five and the supporting neutrals.
+pub mod brand {
+    use eframe::egui::Color32;
+    pub const MIDNIGHT: Color32 = Color32::from_rgb(0x1d, 0x1e, 0x18);
+    pub const CHARCOAL: Color32 = Color32::from_rgb(0x3b, 0x3b, 0x3b);
+    pub const DEEP_TEAL: Color32 = Color32::from_rgb(0x00, 0x4f, 0x4f);
+    pub const TEAL: Color32 = Color32::from_rgb(0x00, 0x80, 0x80);
+    pub const CYAN: Color32 = Color32::from_rgb(0x00, 0xc0, 0xc0);
+    pub const WHITE: Color32 = Color32::WHITE;
+    pub const MIST: Color32 = Color32::from_rgb(0xf3, 0xf5, 0xf5);
+    pub const LINE: Color32 = Color32::from_rgb(0xe1, 0xe6, 0xe6);
+    /// Muted text on light backgrounds.
+    pub const MUTED: Color32 = Color32::from_rgb(0x5f, 0x64, 0x64);
+    /// Muted text on dark backgrounds.
+    pub const MUTED_DARK: Color32 = Color32::from_rgb(0xa9, 0xb3, 0xb3);
+    /// Not in the brand palette: error text needs a colour that reads as an error.
+    /// Kept to error messages only, never used as an accent.
+    pub const ERROR_LIGHT: Color32 = Color32::from_rgb(0xc4, 0x1a, 0x22);
+    pub const ERROR_DARK: Color32 = Color32::from_rgb(0xff, 0x8a, 0x8f);
+}
+
+/// Offset of the Byte Size IT look's hard shadows on buttons, cards and menus, in points.
+pub const HARD_SHADOW: f32 = 4.0;
 
 /// Which design the app wears.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -35,17 +66,38 @@ pub enum Skin {
     Material,
     /// IBM Carbon: flat and square, IBM Plex, a blue accent.
     Carbon,
+    /// Byte Size IT: the company's retro look. Teal and cyan, square corners, 2 px borders,
+    /// hard shadows, Poppins with Unbounded headings and lower-case Pixelify labels.
+    ByteSize,
 }
 
 impl Skin {
-    pub const ALL: [Skin; 2] = [Skin::Material, Skin::Carbon];
+    pub const ALL: [Skin; 3] = [Skin::Material, Skin::Carbon, Skin::ByteSize];
 
     pub fn name(self) -> &'static str {
         match self {
             Skin::Material => "Material Design",
             Skin::Carbon => "IBM Carbon",
+            Skin::ByteSize => "Byte Size IT",
         }
     }
+
+    /// Whether the look has square corners everywhere (Carbon and Byte Size IT).
+    pub fn square(self) -> bool {
+        matches!(self, Skin::Carbon | Skin::ByteSize)
+    }
+}
+
+/// Text for one of the Byte Size IT look's pixel labels: Pixelify Sans is used in lower case only.
+/// Unchanged in the other looks.
+pub fn pixel_case(ctx: &egui::Context, text: &str) -> String {
+    if skin(ctx) == Skin::ByteSize { text.to_lowercase() } else { text.to_string() }
+}
+
+/// The text style for the Byte Size IT look's pixel labels (buttons, chips, tabs); the button
+/// style in the other looks.
+pub fn pixel_style(ctx: &egui::Context) -> TextStyle {
+    if skin(ctx) == Skin::ByteSize { TextStyle::Name("pixel".into()) } else { TextStyle::Button }
 }
 
 /// The skin in use.
@@ -228,7 +280,7 @@ pub enum Shape {
 /// Corner radius for a shape in the skin in use. `height` is only for pills.
 pub fn radius(ctx: &egui::Context, shape: Shape, height: f32) -> u8 {
     match skin(ctx) {
-        Skin::Carbon => 0,
+        Skin::Carbon | Skin::ByteSize => 0,
         Skin::Material => match shape {
             Shape::Pill => (height / 2.0).round() as u8,
             Shape::Row => 8,
@@ -482,12 +534,77 @@ fn carbon_roles(dark: bool) -> Roles {
     }
 }
 
-/// Light and dark roles of both skins, built once (Material's from the seed).
-fn palettes() -> &'static [(Roles, Roles); 2] {
-    static PALETTES: OnceLock<[(Roles, Roles); 2]> = OnceLock::new();
+/// The Byte Size IT palette onto the roles: cyan on dark, teal on light, Charcoal and Deep teal
+/// for buttons and panels, and nothing outside BRAND.md's list except the error colour.
+fn brand_roles(dark: bool) -> Roles {
+    use brand::*;
+    if dark {
+        Roles {
+            primary: CYAN,
+            link: CYAN,
+            on_primary: MIDNIGHT,
+            primary_container: DEEP_TEAL,
+            on_primary_container: WHITE,
+            secondary_container: DEEP_TEAL,
+            on_secondary_container: WHITE,
+            error: ERROR_DARK,
+            error_container: CHARCOAL,
+            on_error_container: ERROR_DARK,
+            surface: MIDNIGHT,
+            surface_container_lowest: MIDNIGHT,
+            surface_container_low: MIDNIGHT,
+            surface_container: CHARCOAL,
+            surface_container_high: CHARCOAL,
+            surface_container_highest: CHARCOAL,
+            on_surface: WHITE,
+            on_surface_variant: MUTED_DARK,
+            outline: MUTED_DARK,
+            outline_variant: CHARCOAL,
+            inverse_surface: MIST,
+            inverse_on_surface: MIDNIGHT,
+            shadow: TEAL,
+        }
+    } else {
+        Roles {
+            primary: TEAL,
+            link: TEAL,
+            on_primary: WHITE,
+            primary_container: DEEP_TEAL,
+            on_primary_container: WHITE,
+            // Selected chips and the update banner. Tonal buttons are Charcoal (see brand_button):
+            // teal text on Charcoal is too faint for the banner's text buttons.
+            secondary_container: LINE,
+            on_secondary_container: MIDNIGHT,
+            error: ERROR_LIGHT,
+            error_container: MIST,
+            on_error_container: ERROR_LIGHT,
+            surface: WHITE,
+            surface_container_lowest: WHITE,
+            surface_container_low: MIST,
+            surface_container: MIST,
+            surface_container_high: WHITE,
+            surface_container_highest: LINE,
+            on_surface: MIDNIGHT,
+            on_surface_variant: MUTED,
+            outline: MIDNIGHT,
+            outline_variant: LINE,
+            inverse_surface: MIDNIGHT,
+            inverse_on_surface: WHITE,
+            shadow: MIDNIGHT,
+        }
+    }
+}
+
+/// Light and dark roles of every skin, built once (Material's from the seed).
+fn palettes() -> &'static [(Roles, Roles); 3] {
+    static PALETTES: OnceLock<[(Roles, Roles); 3]> = OnceLock::new();
     PALETTES.get_or_init(|| {
         let theme = ThemeBuilder::with_source(Rgb::from_u32(SEED)).build();
-        [(roles_from(&theme.schemes.light), roles_from(&theme.schemes.dark)), (carbon_roles(false), carbon_roles(true))]
+        [
+            (roles_from(&theme.schemes.light), roles_from(&theme.schemes.dark)),
+            (carbon_roles(false), carbon_roles(true)),
+            (brand_roles(false), brand_roles(true)),
+        ]
     })
 }
 
@@ -495,6 +612,7 @@ pub fn roles_for(theme: egui::Theme, skin: Skin) -> &'static Roles {
     let pair = &palettes()[match skin {
         Skin::Material => 0,
         Skin::Carbon => 1,
+        Skin::ByteSize => 2,
     }];
     match theme {
         egui::Theme::Light => &pair.0,
@@ -569,6 +687,9 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.add_font(named(PLEX_REGULAR_FAMILY, include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")));
     ctx.add_font(named(PLEX_MEDIUM_FAMILY, include_bytes!("../assets/fonts/IBMPlexSans-Medium.ttf")));
     ctx.add_font(named(PLEX_SEMIBOLD_FAMILY, include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")));
+    ctx.add_font(named(POPPINS_FAMILY, include_bytes!("../assets/brand-fonts/Poppins-Regular.ttf")));
+    ctx.add_font(named(UNBOUNDED_FAMILY, include_bytes!("../assets/brand-fonts/Unbounded-SemiBold.ttf")));
+    ctx.add_font(named(PIXELIFY_FAMILY, include_bytes!("../assets/brand-fonts/PixelifySans-Medium.ttf")));
 }
 
 /// Type scale and spacing for a skin, shared by both themes.
@@ -595,14 +716,26 @@ fn shape_style(style: &mut egui::Style, density: Density, skin: Skin) {
             (medium_style(), FontId::new(14.0 * scale, name(PLEX_MEDIUM_FAMILY))),
             (heading_style(), FontId::new(15.5 * scale, name(PLEX_SEMIBOLD_FAMILY))),
         ],
+        // Byte Size IT: Poppins body, Unbounded SemiBold for headings and emphasis (the logo pack
+        // has Poppins in the regular weight only), Pixelify Sans for the pixel labels.
+        Skin::ByteSize => vec![
+            (TextStyle::Heading, FontId::new(21.0, name(UNBOUNDED_FAMILY))),
+            (TextStyle::Body, FontId::new(14.0 * scale, name(POPPINS_FAMILY))),
+            (TextStyle::Button, FontId::new(14.0 * scale, name(POPPINS_FAMILY))),
+            (TextStyle::Small, FontId::new(12.0 * scale.max(0.9), name(POPPINS_FAMILY))),
+            (TextStyle::Monospace, FontId::new(14.0 * scale, FontFamily::Monospace)),
+            (medium_style(), FontId::new(12.5 * scale, name(UNBOUNDED_FAMILY))),
+            (heading_style(), FontId::new(14.0 * scale, name(UNBOUNDED_FAMILY))),
+            (TextStyle::Name("pixel".into()), FontId::new(16.0 * scale, name(PIXELIFY_FAMILY))),
+        ],
     }
     .into_iter()
     .collect();
     let sp = &mut style.spacing;
     sp.item_spacing = egui::vec2(10.0, density.item_gap());
-    sp.button_padding = egui::vec2(if skin == Skin::Carbon { 16.0 } else { 20.0 }, density.padding_y());
+    sp.button_padding = egui::vec2(if skin.square() { 16.0 } else { 20.0 }, density.padding_y());
     sp.interact_size = egui::vec2(48.0, density.row_height());
-    sp.window_margin = Margin::same(if skin == Skin::Carbon { 16 } else { 24 });
+    sp.window_margin = Margin::same(if skin.square() { 16 } else { 24 });
     sp.menu_margin = Margin::symmetric(8, 8);
     sp.slider_width = 200.0;
 }
@@ -610,6 +743,9 @@ fn shape_style(style: &mut egui::Style, density: Density, skin: Skin) {
 /// A skin's colours and shapes mapped onto egui's widget states.
 fn visuals(r: &Roles, dark: bool, skin: Skin) -> egui::Visuals {
     let carbon = skin == Skin::Carbon;
+    if skin == Skin::ByteSize {
+        return brand_visuals(r, dark);
+    }
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = r.surface;
     v.window_fill = r.surface_container_high;
@@ -684,6 +820,80 @@ fn visuals(r: &Roles, dark: bool, skin: Skin) -> egui::Visuals {
     v
 }
 
+/// The Byte Size IT look on egui's widgets: square, 2 px borders, hard offset shadows with no
+/// blur (Midnight on light, Teal on dark; 8 px Teal for big windows), teal or cyan highlights.
+fn brand_visuals(r: &Roles, dark: bool) -> egui::Visuals {
+    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    v.panel_fill = r.surface;
+    v.window_fill = r.surface_container_high;
+    v.extreme_bg_color = r.surface_container_lowest;
+    v.faint_bg_color = r.surface_container_low;
+    v.code_bg_color = r.surface_container_highest;
+    v.hyperlink_color = r.link;
+    v.error_fg_color = r.error;
+    // Big windows: a 3 px border and an 8 px teal shadow. Menus: 2 px and 4 px.
+    v.window_stroke = Stroke::new(3.0, r.outline);
+    v.window_corner_radius = CornerRadius::ZERO;
+    v.menu_corner_radius = CornerRadius::ZERO;
+    v.window_shadow = hard_shadow(brand::TEAL, 8.0);
+    v.popup_shadow = hard_shadow(r.shadow, HARD_SHADOW);
+    v.selection.bg_fill = if dark { brand::DEEP_TEAL } else { r.primary.gamma_multiply(0.25) };
+    v.selection.stroke = Stroke::new(2.0, r.primary);
+    v.text_cursor.stroke = Stroke::new(2.0, r.primary);
+    v.slider_trailing_fill = true;
+    v.handle_shape = egui::style::HandleShape::Rect { aspect_ratio: 1.0 };
+    v.indent_has_left_vline = false;
+    v.striped = true;
+
+    let square = CornerRadius::ZERO;
+    let border = Stroke::new(2.0, r.outline);
+    let w = &mut v.widgets;
+    w.noninteractive.bg_fill = r.surface;
+    w.noninteractive.weak_bg_fill = r.surface;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, r.outline_variant);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, r.on_surface);
+    w.noninteractive.corner_radius = square;
+    // Fields and plain buttons: the page colour inside a 2 px border; hover and press tint it teal.
+    w.inactive.bg_fill = r.surface_container_lowest;
+    w.inactive.weak_bg_fill = r.surface_container_lowest;
+    w.inactive.bg_stroke = border;
+    w.inactive.fg_stroke = Stroke::new(1.0, r.on_surface);
+    w.inactive.corner_radius = square;
+    w.hovered.bg_fill = state_layer(r.surface_container_lowest, r.primary, 0.12);
+    w.hovered.weak_bg_fill = state_layer(r.surface_container_lowest, r.primary, 0.12);
+    w.hovered.bg_stroke = Stroke::new(2.0, r.primary);
+    w.hovered.fg_stroke = Stroke::new(1.0, r.on_surface);
+    w.hovered.corner_radius = square;
+    w.hovered.expansion = 0.0;
+    w.active.bg_fill = state_layer(r.surface_container_lowest, r.primary, 0.24);
+    w.active.weak_bg_fill = state_layer(r.surface_container_lowest, r.primary, 0.24);
+    w.active.bg_stroke = Stroke::new(2.0, r.primary);
+    w.active.fg_stroke = Stroke::new(1.0, r.on_surface);
+    w.active.corner_radius = square;
+    w.active.expansion = 0.0;
+    w.open = w.active;
+    v
+}
+
+/// A hard shadow: offset down and right by `offset` points, no blur, fully opaque.
+pub fn hard_shadow(color: Color32, offset: f32) -> egui::Shadow {
+    let o = offset.round() as i8;
+    egui::Shadow { offset: [o, o], blur: 0, spread: 0, color }
+}
+
+/// The shadow under a floating panel or snackbar in the skin in use: soft in Material and
+/// Carbon, hard in Byte Size IT.
+pub fn panel_shadow(ctx: &egui::Context, blur: u8, alpha: f32) -> egui::Shadow {
+    let r = roles(ctx);
+    if skin(ctx) == Skin::ByteSize { hard_shadow(r.shadow, HARD_SHADOW) } else { shadow(r.shadow, blur, alpha) }
+}
+
+/// The border of a floating panel: 2 px in the outline colour in Byte Size IT, a thin line otherwise.
+pub fn panel_stroke(ctx: &egui::Context) -> Stroke {
+    let r = roles(ctx);
+    if skin(ctx) == Skin::ByteSize { Stroke::new(2.0, r.outline) } else { Stroke::new(1.0, r.outline_variant) }
+}
+
 pub fn shadow(color: Color32, blur: u8, alpha: f32) -> egui::Shadow {
     egui::Shadow {
         offset: [0, 4],
@@ -703,6 +913,7 @@ pub fn slider(ui: &mut egui::Ui, value: &mut f64, range: std::ops::RangeInclusiv
     let (lo, hi) = (*range.start(), *range.end());
     let scale = density(ui.ctx()).font_scale();
     let carbon = skin(ui.ctx()) == Skin::Carbon;
+    let brand = skin(ui.ctx()) == Skin::ByteSize;
     let (handle_r, rail_h) = if carbon { (7.0 * scale, 2.0) } else { (8.0 * scale, 4.0) };
     let mut changed = false;
     ui.horizontal(|ui| {
@@ -727,10 +938,17 @@ pub fn slider(ui: &mut egui::Ui, value: &mut f64, range: std::ops::RangeInclusiv
         let painter = ui.painter();
         // Carbon draws its slider in the text colour rather than the accent.
         let (rail_colour, fill_colour) = if carbon { (r.outline_variant, r.on_surface) } else { (r.outline_variant, r.primary) };
-        painter.rect_filled(rail, rail_h / 2.0, rail_colour);
-        painter.rect_filled(egui::Rect::from_min_max(rail.min, egui::pos2(cx, rail.max.y)), rail_h / 2.0, fill_colour);
+        let round = if brand { 0.0 } else { rail_h / 2.0 };
+        painter.rect_filled(rail, round, rail_colour);
+        painter.rect_filled(egui::Rect::from_min_max(rail.min, egui::pos2(cx, rail.max.y)), round, fill_colour);
         let grow = if resp.dragged() { 2.0 } else if resp.hovered() { 1.0 } else { 0.0 };
-        painter.circle_filled(egui::pos2(cx, cy), handle_r + grow, fill_colour);
+        if brand {
+            // A square handle with a 2 px border.
+            let handle = egui::Rect::from_center_size(egui::pos2(cx, cy), egui::Vec2::splat(2.0 * (handle_r + grow)));
+            painter.rect(handle, 0.0, fill_colour, Stroke::new(2.0, r.outline), egui::StrokeKind::Inside);
+        } else {
+            painter.circle_filled(egui::pos2(cx, cy), handle_r + grow, fill_colour);
+        }
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -788,6 +1006,15 @@ struct PillStyle {
     underline: Option<Color32>,
     /// Carbon's buttons: the label on the left and the icon on the right, rather than centred.
     icon_right: bool,
+    /// Byte Size IT: a hard shadow of this colour down and to the right; the button
+    /// drops onto it while pressed.
+    hard_shadow: Option<Color32>,
+}
+
+impl PillStyle {
+    fn new(rest: Color32, hover: Color32, press: Color32, fg: Color32, stroke: Stroke) -> Self {
+        PillStyle { rest, hover, press, fg, stroke, hover_fg: None, underline: None, icon_right: false, hard_shadow: None }
+    }
 }
 
 /// Vertical nudges, in points, that put the middle of the icon glyph and of
@@ -812,12 +1039,18 @@ pub fn split_button(ui: &mut egui::Ui, kind: ButtonKind, icon: egui_material_ico
             _ => (r.secondary_container, r.on_secondary_container),
         }
     };
+    let (fill, fg) = if skin(ui.ctx()) == Skin::ByteSize {
+        let style = brand_button(if kind == ButtonKind::Filled { ButtonKind::Filled } else { ButtonKind::Tonal }, r);
+        (style.rest, style.fg)
+    } else {
+        (fill, fg)
+    };
     let height = density(ui.ctx()).button_height();
     let scale = density(ui.ctx()).font_scale();
-    let font = TextStyle::Button.resolve(ui.style());
+    let font = pixel_style(ui.ctx()).resolve(ui.style());
     let (pad, gap, icon_size) = ((height / 2.0).clamp(14.0, 20.0), 8.0 * scale, 20.0 * scale);
-    let left_text = ui.painter().layout_no_wrap(left.to_string(), font.clone(), fg);
-    let right_text = ui.painter().layout_no_wrap(right.to_string(), font, fg);
+    let left_text = ui.painter().layout_no_wrap(pixel_case(ui.ctx(), left), font.clone(), fg);
+    let right_text = ui.painter().layout_no_wrap(pixel_case(ui.ctx(), right), font, fg);
     let picture = icon_texture(ui.ctx(), icon);
     let icon_galley = ui.painter().layout_no_wrap(icon.codepoint.to_string(), FontId::new(icon_size, icon.font_family()), fg);
     let icon_slot = if picture.is_some() { icon_size } else { icon_galley.size().x };
@@ -832,6 +1065,9 @@ pub fn split_button(ui: &mut egui::Ui, kind: ButtonKind, icon: egui_material_ico
     let radius = radius(ui.ctx(), Shape::Pill, height);
     let painter = ui.painter();
     painter.rect_filled(rect, radius, fill);
+    if skin(ui.ctx()) == Skin::ByteSize {
+        painter.rect_stroke(rect, 0.0, Stroke::new(2.0, r.outline), egui::StrokeKind::Inside);
+    }
     // The pressed or hovered half is shaded, with the pill's rounding on its outer corner only.
     let shade = |resp: &egui::Response, rect: egui::Rect, left_side: bool| {
         let opacity = if resp.is_pointer_button_down_on() { 0.12 } else if resp.hovered() { 0.08 } else { return };
@@ -869,8 +1105,9 @@ fn ink_centre_y(g: &egui::Galley) -> Option<f32> {
 fn pill(ui: &mut egui::Ui, style: PillStyle, icon: Option<egui_material_icons::MaterialIcon>, label: &str) -> egui::Response {
     let r = roles(ui.ctx());
     let height = density(ui.ctx()).button_height();
-    let font = TextStyle::Button.resolve(ui.style());
-    let text = ui.painter().layout_no_wrap(label.to_string(), font, style.fg);
+    // Byte Size IT's buttons and chips are lower-case pixel labels.
+    let font = pixel_style(ui.ctx()).resolve(ui.style());
+    let text = ui.painter().layout_no_wrap(pixel_case(ui.ctx(), label), font, style.fg);
     let scale = density(ui.ctx()).font_scale();
     let (pad, gap, icon_size) = ((height / 2.0).clamp(14.0, 20.0), 8.0 * scale, 20.0 * scale);
     let picture = icon.and_then(|i| icon_texture(ui.ctx(), i));
@@ -881,10 +1118,22 @@ fn pill(ui: &mut egui::Ui, style: PillStyle, icon: Option<egui_material_icons::M
     let pad = if style.icon_right { 16.0 } else { pad };
     let right_icon = style.icon_right && icon.is_some();
     let width = if right_icon { pad + text.size().x + 2.0 * gap + icon_size + pad } else { content_w + 2.0 * pad };
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width.max(if style.icon_right { 96.0 } else { 64.0 }), height), egui::Sense::click());
+    // Room for a hard shadow below and to the right, inside the space the button takes.
+    let drop = if style.hard_shadow.is_some() { HARD_SHADOW } else { 0.0 };
+    let (space, resp) = ui.allocate_exact_size(egui::vec2(width.max(if style.icon_right { 96.0 } else { 64.0 }) + drop, height + drop), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let radius = radius(ui.ctx(), Shape::Pill, height);
     let hot = resp.is_pointer_button_down_on() || resp.hovered();
+    let mut rect = egui::Rect::from_min_size(space.min, space.size() - egui::Vec2::splat(drop));
+    if let Some(colour) = style.hard_shadow {
+        if resp.is_pointer_button_down_on() {
+            // Pressed: the button sits down onto its shadow.
+            rect = rect.translate(egui::Vec2::splat(drop));
+        } else {
+            let colour = if ui.is_enabled() { colour } else { colour.gamma_multiply(0.4) };
+            ui.painter().rect_filled(rect.translate(egui::Vec2::splat(drop)), 0.0, colour);
+        }
+    }
     let fill = if resp.is_pointer_button_down_on() {
         style.press
     } else if resp.hovered() {
@@ -964,7 +1213,10 @@ pub fn button(ui: &mut egui::Ui, kind: ButtonKind, icon: Option<egui_material_ic
     if skin(ui.ctx()) == Skin::Carbon {
         let (fill, hover, press, fg, hover_fg) = carbon_button(kind, ui.ctx().theme() == egui::Theme::Dark, r);
         let stroke = if kind == ButtonKind::Outlined { Stroke::new(1.0, fg) } else { Stroke::NONE };
-        return pill(ui, PillStyle { rest: fill, hover, press, fg, stroke, hover_fg, underline: None, icon_right: true }, icon, label);
+        return pill(ui, PillStyle { hover_fg, icon_right: true, ..PillStyle::new(fill, hover, press, fg, stroke) }, icon, label);
+    }
+    if skin(ui.ctx()) == Skin::ByteSize {
+        return pill(ui, brand_button(kind, r), icon, label);
     }
     let (fill, fg, outline) = match kind {
         ButtonKind::Filled => (r.primary, r.on_primary, None),
@@ -977,7 +1229,27 @@ pub fn button(ui: &mut egui::Ui, kind: ButtonKind, icon: Option<egui_material_ic
         ButtonKind::Outlined | ButtonKind::Text => r.primary.gamma_multiply(opacity),
     };
     let stroke = outline.map_or(Stroke::NONE, |c| Stroke::new(1.0, c));
-    pill(ui, PillStyle { rest: fill, hover: layer(0.08), press: layer(0.12), fg, stroke, hover_fg: None, underline: None, icon_right: false }, icon, label)
+    pill(ui, PillStyle::new(fill, layer(0.08), layer(0.12), fg, stroke), icon, label)
+}
+
+/// Byte Size IT's buttons: square, a 2 px border and a hard shadow. Filled is teal (cyan on dark),
+/// tonal is Charcoal (Deep teal on dark), outlined has the border but no shadow, text is bare.
+fn brand_button(kind: ButtonKind, r: &Roles) -> PillStyle {
+    let border = Stroke::new(2.0, r.outline);
+    let dark = r.surface == brand::MIDNIGHT;
+    let (tonal, on_tonal) = if dark { (r.secondary_container, r.on_secondary_container) } else { (brand::CHARCOAL, brand::WHITE) };
+    match kind {
+        ButtonKind::Filled => PillStyle {
+            hard_shadow: Some(r.shadow),
+            ..PillStyle::new(r.primary, state_layer(r.primary, r.on_primary, 0.12), state_layer(r.primary, r.on_primary, 0.20), r.on_primary, border)
+        },
+        ButtonKind::Tonal => PillStyle {
+            hard_shadow: Some(r.shadow),
+            ..PillStyle::new(tonal, state_layer(tonal, r.primary, 0.25), state_layer(tonal, r.primary, 0.40), on_tonal, border)
+        },
+        ButtonKind::Outlined => PillStyle::new(Color32::TRANSPARENT, r.primary.gamma_multiply(0.12), r.primary.gamma_multiply(0.20), r.link, border),
+        ButtonKind::Text => PillStyle::new(Color32::TRANSPARENT, r.primary.gamma_multiply(0.12), r.primary.gamma_multiply(0.20), r.link, Stroke::NONE),
+    }
 }
 
 /// A chip, shaped and sized like the buttons: outlined at rest, filled when selected
@@ -994,16 +1266,27 @@ pub fn chip(ui: &mut egui::Ui, selected: bool, icon: Option<egui_material_icons:
             (Color32::TRANSPARENT, r.on_surface_variant, Stroke::new(1.0, r.outline))
         };
         let underline = selected.then_some(r.link);
-        return pill(ui, PillStyle { rest: fill, hover, press: r.secondary_container, fg, stroke, hover_fg: None, underline, icon_right: false }, icon, label);
+        return pill(ui, PillStyle { underline, ..PillStyle::new(fill, hover, r.secondary_container, fg, stroke) }, icon, label);
     }
+    let brand = skin(ui.ctx()) == Skin::ByteSize;
     let (fill, fg, stroke) = if selected {
         (r.secondary_container, r.on_secondary_container, Stroke::NONE)
     } else {
-        (Color32::TRANSPARENT, r.on_surface_variant, Stroke::new(1.0, r.outline))
+        (Color32::TRANSPARENT, r.on_surface_variant, Stroke::new(if brand { 2.0 } else { 1.0 }, r.outline))
     };
-    let layer = |opacity: f32| if selected { state_layer(fill, fg, opacity) } else { r.on_surface.gamma_multiply(opacity) };
+    // Byte Size IT: a selected chip keeps its 2 px border, and hover tints in teal.
+    let stroke = if brand && selected { Stroke::new(2.0, r.outline) } else { stroke };
+    let layer = |opacity: f32| {
+        if brand {
+            state_layer(if selected { fill } else { r.surface }, r.primary, opacity * 2.0)
+        } else if selected {
+            state_layer(fill, fg, opacity)
+        } else {
+            r.on_surface.gamma_multiply(opacity)
+        }
+    };
     let icon = if selected { Some(egui_material_icons::icons::ICON_CHECK) } else { icon };
-    pill(ui, PillStyle { rest: fill, hover: layer(0.08), press: layer(0.12), fg, stroke, hover_fg: None, underline: None, icon_right: false }, icon, label)
+    pill(ui, PillStyle::new(fill, layer(0.08), layer(0.12), fg, stroke), icon, label)
 }
 
 /// A menu entry with a check mark column that is invisible when unchecked, so
@@ -1049,7 +1332,7 @@ pub fn snackbar(ctx: &egui::Context, text: &str, age: f32, hold: f32) -> bool {
                 .fill(r.inverse_surface)
                 .corner_radius(radius(ctx, Shape::Row, 0.0))
                 .inner_margin(egui::Margin::symmetric(20, 14))
-                .shadow(shadow(r.shadow, 14, 0.25));
+                .shadow(if skin(ctx) == Skin::ByteSize { hard_shadow(brand::TEAL, HARD_SHADOW) } else { shadow(r.shadow, 14, 0.25) });
             let shown = frame.show(ui, |ui| {
                 ui.set_max_width(520.0);
                 ui.label(egui::RichText::new(text).color(r.inverse_on_surface));
@@ -1242,7 +1525,8 @@ pub fn empty_state(
             }
         }
         ui.add_space(8.0);
-        ui.label(egui::RichText::new(headline).size(22.0).color(r.on_surface));
+        let headline = egui::RichText::new(headline).size(22.0).color(r.on_surface);
+        ui.label(if skin(ui.ctx()) == Skin::ByteSize { headline.text_style(TextStyle::Heading).size(19.0) } else { headline });
         ui.add_space(4.0);
         ui.label(egui::RichText::new(body).color(r.on_surface_variant));
         ui.add_space(16.0);
@@ -1270,6 +1554,14 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
         painter.rect_filled(rect, 12.0, lerp(off, Color32::from_rgb(0x24, 0xa1, 0x48)));
         let x = egui::lerp((rect.left() + 12.0)..=(rect.right() - 12.0), t);
         painter.circle_filled(egui::pos2(x, rect.center().y), 9.0, Color32::WHITE.gamma_multiply(fade));
+        return resp;
+    }
+    if skin(ui.ctx()) == Skin::ByteSize {
+        // Square: a bordered track that fills teal (cyan on dark), and a square thumb.
+        painter.rect(rect, 0.0, lerp(r.surface_container_lowest, r.primary), Stroke::new(2.0, r.outline.gamma_multiply(fade)), egui::StrokeKind::Inside);
+        let x = egui::lerp((rect.left() + 16.0)..=(rect.right() - 16.0), t);
+        let thumb = egui::Rect::from_center_size(egui::pos2(x, rect.center().y), egui::Vec2::splat(if resp.is_pointer_button_down_on() { 18.0 } else { 16.0 }));
+        painter.rect_filled(thumb, 0.0, lerp(r.outline, r.on_primary));
         return resp;
     }
     painter.rect_filled(rect, 16.0, lerp(r.surface_container_highest, r.primary));
@@ -1304,12 +1596,16 @@ pub fn switch_row(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Respon
 /// An outlined Material card.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
     let r = roles(ui.ctx());
-    egui::Frame::new()
+    let mut frame = egui::Frame::new()
         .fill(r.surface_container_low)
         .stroke(Stroke::new(1.0, r.outline_variant))
         .corner_radius(radius(ui.ctx(), Shape::Card, 0.0))
-        .inner_margin(16)
-        .show(ui, add)
+        .inner_margin(16);
+    if skin(ui.ctx()) == Skin::ByteSize {
+        // A retro window: 2 px border and a hard shadow.
+        frame = frame.fill(r.surface_container_lowest).stroke(Stroke::new(2.0, r.outline)).shadow(hard_shadow(r.shadow, HARD_SHADOW));
+    }
+    frame.show(ui, add)
 }
 
 /// The frame for a page's content: Material's 16 dp margins.
@@ -1323,12 +1619,18 @@ pub fn dialog<R>(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(
     let r = roles(ctx);
     // Never wider than the window it sits in.
     let width = width.min((ctx.content_rect().width() - 80.0).max(280.0));
+    let brand = skin(ctx) == Skin::ByteSize;
     let frame = egui::Frame::new()
         .fill(r.surface_container_high)
-        .stroke(if skin(ctx) == Skin::Carbon { Stroke::new(1.0, r.outline_variant) } else { Stroke::NONE })
+        .stroke(match skin(ctx) {
+            Skin::Carbon => Stroke::new(1.0, r.outline_variant),
+            // A big retro window: a 3 px border and an 8 px teal shadow.
+            Skin::ByteSize => Stroke::new(3.0, r.outline),
+            Skin::Material => Stroke::NONE,
+        })
         .corner_radius(radius(ctx, Shape::Dialog, 0.0))
-        .inner_margin(if skin(ctx) == Skin::Carbon { 24 } else { 24 })
-        .shadow(shadow(r.shadow, 24, 0.20));
+        .inner_margin(24)
+        .shadow(if brand { hard_shadow(brand::TEAL, 8.0) } else { shadow(r.shadow, 24, 0.20) });
     // A layer over the window that takes the pointer, so nothing behind the dialog reacts to it.
     egui::Area::new(egui::Id::unique("dialog-blocker"))
         .order(egui::Order::Middle)
@@ -1345,7 +1647,8 @@ pub fn dialog<R>(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(
         .frame(frame)
         .show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(egui::RichText::new(title).size(24.0));
+            let title = egui::RichText::new(title).size(24.0);
+            ui.label(if brand { title.text_style(TextStyle::Heading).color(r.on_surface) } else { title });
             ui.add_space(12.0);
             add(ui)
         })
@@ -1392,22 +1695,25 @@ pub fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Respons
 /// the active tab, and state layers on hover and press.
 pub fn tab(ui: &mut egui::Ui, selected: bool, label: &str, height: f32) -> egui::Response {
     let r = roles(ui.ctx());
-    let font = medium_style().resolve(ui.style());
+    let brand = skin(ui.ctx()) == Skin::ByteSize;
+    // Byte Size IT's tabs are plain tabs with a lower-case pixel label.
+    let font = if brand { pixel_style(ui.ctx()).resolve(ui.style()) } else { medium_style().resolve(ui.style()) };
     let color = if selected { r.link } else { r.on_surface_variant };
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, color);
+    let galley = ui.painter().layout_no_wrap(pixel_case(ui.ctx(), label), font, color);
     let size = egui::vec2(galley.size().x + 40.0, height);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     let painter = ui.painter();
     if resp.hovered() || resp.is_pointer_button_down_on() {
         let opacity = if resp.is_pointer_button_down_on() { 0.12 } else { 0.08 };
-        let inset = if skin(ui.ctx()) == Skin::Carbon { egui::Vec2::ZERO } else { egui::vec2(4.0, 4.0) };
+        let inset = if skin(ui.ctx()).square() { egui::Vec2::ZERO } else { egui::vec2(4.0, 4.0) };
         painter.rect_filled(rect.shrink2(inset), radius(ui.ctx(), Shape::Card, 0.0), r.on_surface.gamma_multiply(opacity));
     }
     painter.galley(egui::pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0), galley, color);
     if selected {
-        if skin(ui.ctx()) == Skin::Carbon {
-            // Carbon's selected tab: a 2 px line the width of the tab.
-            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 2.0), rect.right_bottom()), 0.0, r.link);
+        if skin(ui.ctx()).square() {
+            // Carbon's selected tab: a 2 px line the width of the tab; Byte Size IT's is 3 px.
+            let h = if brand { 3.0 } else { 2.0 };
+            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - h), rect.right_bottom()), 0.0, r.link);
         } else {
             let bar = egui::Rect::from_min_max(egui::pos2(rect.left() + 12.0, rect.bottom() - 3.0), egui::pos2(rect.right() - 12.0, rect.bottom()));
             painter.rect_filled(bar, CornerRadius { nw: 3, ne: 3, sw: 0, se: 0 }, r.primary);
@@ -1444,7 +1750,7 @@ mod tests {
             let (la, lb) = (luminance(a), luminance(b));
             (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
         }
-        for (theme, skin) in [(egui::Theme::Light, Skin::Material), (egui::Theme::Dark, Skin::Material), (egui::Theme::Light, Skin::Carbon), (egui::Theme::Dark, Skin::Carbon)] {
+        for (theme, skin) in Skin::ALL.into_iter().flat_map(|s| [(egui::Theme::Light, s), (egui::Theme::Dark, s)]) {
             let r = roles_for(theme, skin);
             assert!(ratio(r.on_surface, r.surface) >= 7.0, "{theme:?} body text");
             assert!(ratio(r.on_secondary_container, r.secondary_container) >= 4.5, "{theme:?} tonal buttons");
@@ -1459,6 +1765,37 @@ mod tests {
             assert!(ratio(r.inverse_on_surface, r.inverse_surface) >= 7.0, "{theme:?} snackbar text");
             assert!(ratio(r.on_surface_variant, r.surface_container) >= 4.5, "{theme:?} status bar text");
         }
+    }
+
+    #[test]
+    fn the_byte_size_look_uses_only_brand_colours() {
+        use brand::*;
+        let allowed = [MIDNIGHT, CHARCOAL, DEEP_TEAL, TEAL, CYAN, WHITE, MIST, LINE, MUTED, MUTED_DARK, ERROR_LIGHT, ERROR_DARK];
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let r = roles_for(theme, Skin::ByteSize);
+            let all = [
+                r.primary, r.link, r.on_primary, r.primary_container, r.on_primary_container, r.secondary_container,
+                r.on_secondary_container, r.error, r.error_container, r.on_error_container, r.surface,
+                r.surface_container_lowest, r.surface_container_low, r.surface_container, r.surface_container_high,
+                r.surface_container_highest, r.on_surface, r.on_surface_variant, r.outline, r.outline_variant,
+                r.inverse_surface, r.inverse_on_surface, r.shadow,
+            ];
+            for c in all {
+                assert!(allowed.contains(&c), "{theme:?}: {c:?} is not a brand colour");
+            }
+        }
+        // Cyan on dark, teal on light.
+        assert_eq!(roles_for(egui::Theme::Light, Skin::ByteSize).link, TEAL);
+        assert_eq!(roles_for(egui::Theme::Dark, Skin::ByteSize).link, CYAN);
+    }
+
+    #[test]
+    fn every_skin_has_a_name_and_old_settings_still_load() {
+        for s in Skin::ALL {
+            assert!(!s.name().is_empty());
+        }
+        assert_eq!(serde_json::from_str::<Skin>("\"Carbon\"").unwrap(), Skin::Carbon);
+        assert_eq!(serde_json::from_str::<Skin>(&serde_json::to_string(&Skin::ByteSize).unwrap()).unwrap(), Skin::ByteSize);
     }
 
     #[test]
